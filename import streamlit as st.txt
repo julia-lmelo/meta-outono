@@ -1,0 +1,62 @@
+import streamlit as st
+import pandas as pd
+from io import BytesIO
+
+st.set_page_config(page_title="Meta Outono 26", layout="wide")
+
+st.title("🧮 Cálculo de Meta - Outono 26")
+st.markdown("**Começar por aqui:**")
+
+# Upload dos arquivos
+uploaded_objetivos = st.file_uploader("📤 Envie o arquivo de objetivos", type="csv")
+uploaded_historico = st.file_uploader("📤 Envie o arquivo de histórico", type="csv")
+
+if uploaded_objetivos and uploaded_historico:
+    df_objetivos = pd.read_csv(uploaded_objetivos)
+    df_historico = pd.read_csv(uploaded_historico)
+
+    representantes = df_objetivos["Representante"].unique()
+    representante_selecionado = st.selectbox("Selecione o seu nome", representantes)
+
+    if representante_selecionado:
+        objetivo = df_objetivos[df_objetivos["Representante"] == representante_selecionado]["Objetivo"].sum()
+        st.markdown(f"### Seu objetivo: R$ {objetivo:,.2f}")
+        st.info("Esse é seu objetivo para essa coleção. Por favor, distribua na sua carteira e valide. Após isso, baixe o Excel e envie ao seu supervisor.")
+
+        clientes = df_historico[df_historico["Representante atual"] == representante_selecionado].copy()
+        clientes["Objetivo Distribuído"] = 0.0
+
+        st.markdown("### Distribuição por cliente")
+        tabela_editada = st.data_editor(
+            clientes[["CNPJ"] + list(clientes.columns[-5:-1]) + ["Objetivo Distribuído"]],
+            num_rows="dynamic",
+            use_container_width=True,
+            key="tabela_clientes"
+        )
+
+        total_distribuido = tabela_editada["Objetivo Distribuído"].sum()
+        falta_distribuir = objetivo - total_distribuido
+
+        col1, col2 = st.columns(2)
+        with col1:
+            if falta_distribuir <= 0:
+                st.success("✅ Objetivo distribuído 100%!")
+            else:
+                st.warning(f"Falta distribuir: R$ {falta_distribuir:,.2f}")
+
+        with col2:
+            if falta_distribuir <= 0:
+                def to_excel(df):
+                    output = BytesIO()
+                    df.to_excel(output, index=False, sheet_name="Distribuição")
+                    return output.getvalue()
+
+                excel_data = to_excel(tabela_editada)
+                st.download_button(
+                    label="📥 Baixar Excel",
+                    data=excel_data,
+                    file_name=f"meta_{representante_selecionado}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                )
+            else:
+                st.button("📥 Baixar Excel", disabled=True)
